@@ -10,6 +10,9 @@ import { initials, user } from "../user";
 const error = ref("");
 const mentionEmailsLabel = __("Email me when I'm mentioned");
 const mentionEmailsDescription = __("Mentions still appear in Roadie's notifications either way.");
+const emailPushesDescription = __(
+	"The sender and subject of each new email in your mailboxes reach every device where you turned push on."
+);
 
 // frappe.client.set_value on their own User: the standard call a member is allowed to make for themselves.
 async function setPicture(fileUrl) {
@@ -92,7 +95,7 @@ async function setPicture(fileUrl) {
 				<SettingSwitch
 					class="mt-4"
 					:label="__('Push received emails')"
-					:description="__('The sender and subject of each new email in your mailboxes reach every device where you turned push on.')"
+					:description="emailPushesDescription"
 					get-method="roadie.push_notifications.are_email_pushes_enabled"
 					set-method="roadie.push_notifications.set_email_pushes_enabled"
 				/>

@@ -8,9 +8,9 @@ from frappe.push_notification import PushNotification
 from frappe.utils import get_url, strip_html
 
 from roadie.api import (
+	DIRECTORY_DOCTYPES,
 	DRIVE_FILE_NOTIFICATIONS,
 	DRIVE_NOTIFICATION,
-	DIRECTORY_DOCTYPES,
 	DRIVE_ROLE,
 	EMAIL_FILTERS,
 	MAILBOX_ROLES,
