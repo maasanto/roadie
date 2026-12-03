@@ -2,8 +2,12 @@
 import { Switch, call } from "frappe-ui";
 import { onMounted, ref } from "vue";
 
-const label = __("Email me when I'm mentioned");
-const description = __("Mentions still appear in Roadie's notifications either way.");
+const props = defineProps({
+	label: { type: String, required: true },
+	description: { type: String, default: "" },
+	getMethod: { type: String, required: true },
+	setMethod: { type: String, required: true },
+});
 
 const enabled = ref(false);
 const loaded = ref(false);
@@ -16,7 +20,7 @@ function messageOf(err) {
 
 onMounted(async () => {
 	try {
-		enabled.value = await call("roadie.api.are_mention_emails_enabled");
+		enabled.value = await call(props.getMethod);
 		loaded.value = true;
 	} catch (err) {
 		error.value = messageOf(err);
@@ -28,7 +32,7 @@ async function setEnabled(value) {
 	error.value = "";
 	enabled.value = value;
 	try {
-		await call("roadie.api.set_mention_emails_enabled", { enabled: value });
+		await call(props.setMethod, { enabled: value });
 	} catch (err) {
 		enabled.value = !value;
 		error.value = messageOf(err);
