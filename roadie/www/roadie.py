@@ -44,7 +44,6 @@ def get_context():
 			"can_link_drive_items": can_link_drive_items,
 			"push_relay_server_url": frappe.conf.push_relay_server_url if is_push_configured() else None,
 			"email_signature": get_email_signature(),
-			"email_sender": get_email_sender(),
 		}
 	)
 
