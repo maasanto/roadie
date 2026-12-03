@@ -48,6 +48,7 @@ doc_events = {
 	"Email Account": {"after_insert": "roadie.mailbox_access.link_every_member"},
 	"User Invitation": {"before_insert": "roadie.invitations.keep_invitee_in_roadie"},
 	"Notification Log": {"after_insert": "roadie.push_notifications.queue_push"},
+	"Communication": {"after_insert": "roadie.push_notifications.queue_email_push"},
 	# Only fires on sites with Suite, the app that defines it.
 	"Drive Notification": {"after_insert": "roadie.push_notifications.queue_drive_push"},
 	# The forms Roadie edits, so a URL field added in Desk takes acme.com too.
