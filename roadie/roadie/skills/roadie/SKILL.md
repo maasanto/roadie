@@ -101,7 +101,7 @@ send only once they approve it. The email joins the gig's thread:
 
 ```bash
 dokos call roadie.api.get_contacts --get --args '{"doctype":"Festival","name":"<festival name>"}' --quiet
-dokos call frappe.core.doctype.communication.email.make --args '{"doctype":"Gig","name":"<gig name>","recipients":["booking@example.com"],"subject":"Application for Acme Festival 2027","content":"<p>Hello,</p><p>…</p>","send_email":1}' --quiet
+dokos call roadie.api.send_email --args '{"doctype":"Gig","name":"<gig name>","recipients":["booking@example.com"],"subject":"Application for Acme Festival 2027","content":"<p>Hello,</p><p>…</p>"}' --quiet
 dokos call roadie.api.get_emails --get --args '{"doctype":"Gig","name":"<gig name>"}' --quiet
 ```
 

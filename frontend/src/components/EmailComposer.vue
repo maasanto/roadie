@@ -141,7 +141,7 @@ const gigFileOptions = computed(() =>
 );
 
 const send = useCall({
-	url: "/api/v2/method/frappe.core.doctype.communication.email.make",
+	url: "/api/v2/method/roadie.api.send_email",
 	method: "POST",
 	immediate: false,
 	onSuccess: () => {
@@ -181,7 +181,6 @@ async function submit(event) {
 	await send.submit({
 		doctype: props.doctype,
 		name: props.name,
-		sender: window.email_sender,
 		recipients: email.to,
 		cc: email.cc,
 		bcc: email.bcc,
@@ -189,7 +188,6 @@ async function submit(event) {
 		content: email.content,
 		attachments: attachments.value.map((file) => file.name),
 		in_reply_to: email.inReplyTo,
-		send_email: 1,
 	});
 	// Left mid-send, the composer is gone: nothing else would show the failure or delete the uploads it held.
 	if (isClosed && send.error) {
