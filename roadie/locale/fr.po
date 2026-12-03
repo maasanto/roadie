@@ -1571,13 +1571,21 @@ msgstr "Au moins {0} ★"
 msgid "Quick filters saved"
 msgstr "Filtres rapides enregistrés"
 
-#: frontend/src/components/MentionEmails.vue
+#: frontend/src/pages/SettingsScreen.vue
 msgid "Email me when I'm mentioned"
 msgstr "M'envoyer un e-mail quand on me mentionne"
 
-#: frontend/src/components/MentionEmails.vue
+#: frontend/src/pages/SettingsScreen.vue
 msgid "Mentions still appear in Roadie's notifications either way."
 msgstr "Les mentions restent visibles dans les notifications de Roadie dans tous les cas."
+
+#: frontend/src/pages/SettingsScreen.vue
+msgid "Push received emails"
+msgstr "Notifier les e-mails reçus"
+
+#: frontend/src/pages/SettingsScreen.vue
+msgid "The sender and subject of each new email in your mailboxes reach every device where you turned push on."
+msgstr "L'expéditeur et l'objet de chaque nouvel e-mail de vos boîtes de réception arrivent sur tous les appareils où vous avez activé les notifications push."
 
 #: frontend/src/components/PushNotifications.vue
 msgid "Push notifications on this device"

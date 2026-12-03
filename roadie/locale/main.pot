@@ -1453,12 +1453,20 @@ msgstr ""
 msgid "{0} stays visible: Roadie relies on it"
 msgstr ""
 
-#: frontend/src/components/MentionEmails.vue
+#: frontend/src/pages/SettingsScreen.vue
 msgid "Email me when I'm mentioned"
 msgstr ""
 
-#: frontend/src/components/MentionEmails.vue
+#: frontend/src/pages/SettingsScreen.vue
 msgid "Mentions still appear in Roadie's notifications either way."
+msgstr ""
+
+#: frontend/src/pages/SettingsScreen.vue
+msgid "Push received emails"
+msgstr ""
+
+#: frontend/src/pages/SettingsScreen.vue
+msgid "The sender and subject of each new email in your mailboxes reach every device where you turned push on."
 msgstr ""
 
 #: frontend/src/components/PushNotifications.vue
