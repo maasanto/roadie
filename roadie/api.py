@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 import frappe
 import nh3
 from frappe import _
+from frappe.core.doctype.communication.email import _make
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.desk.doctype.notification_settings.notification_settings import (
 	create_notification_settings,
@@ -176,6 +177,51 @@ def delete_draft_attachment(file: str) -> None:
 			frappe.PermissionError,
 		)
 	draft_file.delete()
+
+
+@frappe.whitelist(methods=["POST"])
+def send_email(
+	subject: str,
+	content: str,
+	recipients: str | list[str],
+	doctype: str | None = None,
+	name: str | None = None,
+	cc: str | list[str] | None = None,
+	bcc: str | list[str] | None = None,
+	attachments: list[str] | None = None,
+	in_reply_to: str | None = None,
+) -> dict[str, str]:
+	"""Frappe's email.make refuses website users, so members send through here instead. Only from a thread they can
+	read, as the band: from a User record or another mailbox's address, the email would speak for someone else."""
+	from roadie.www.roadie import get_email_sender
+
+	frappe.only_for(MAILBOX_ROLES)
+	if doctype or name:
+		_check_readable_thread(doctype, name)
+		frappe.has_permission(doctype, doc=name, ptype="email", throw=True)
+	else:
+		frappe.has_permission("Communication", ptype="create", throw=True)
+	if in_reply_to:
+		frappe.has_permission("Communication", ptype="read", doc=in_reply_to, throw=True)
+	# _make copies any File it is named, so a member could otherwise mail out a file they can't open.
+	for file in attachments or []:
+		frappe.has_permission("File", ptype="read", doc=file, throw=True)
+
+	return _make(
+		doctype=doctype,
+		name=name,
+		subject=subject,
+		content=content,
+		recipients=recipients,
+		cc=cc,
+		bcc=bcc,
+		sender=get_email_sender(),
+		attachments=attachments,
+		in_reply_to=in_reply_to,
+		send_email=True,
+		# As make() did: the composer already holds the signature the member sends
+		add_signature=False,
+	)
 
 
 @frappe.whitelist()

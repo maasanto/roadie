@@ -5,7 +5,6 @@ from unittest.mock import patch
 
 import frappe
 from frappe.core.doctype.communication.communication import get_user_email_accounts
-from frappe.core.doctype.communication.email import make
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.receive import InboundMail
 from frappe.tests import IntegrationTestCase
@@ -24,6 +23,7 @@ from roadie.api import (
 	link_thread,
 	mark_threads_read,
 	mark_threads_unread,
+	send_email,
 )
 from roadie.install import grant_communication_access
 from roadie.roadie.doctype.gig.test_gig import MEMBER, OTHER_MEMBER, blank_pdf, make_member
@@ -87,6 +87,27 @@ class TestEmail(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 
+	def test_member_sends_as_the_band_only_from_roadie_records_and_only_files_they_can_open(self):
+		# Unique content: sending commits, and Frappe dedupes files by hash across runs.
+		private_file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": "payroll.txt",
+				"content": f"Acme payroll {frappe.generate_hash()}",
+				"is_private": 1,
+			}
+		).insert()
+		frappe.set_user(MEMBER)
+		email = {"subject": "Hello", "content": "<p>Hi</p>", "recipients": [VENUE]}
+
+		self.assertRaises(frappe.ValidationError, send_email, doctype="User", name=MEMBER, **email)
+		self.assertRaises(frappe.PermissionError, send_email, attachments=[private_file.name], **email)
+		self.assertRaises(TypeError, send_email, sender="accounting@example.com", **email)
+		sent = send_email(**email)
+		queued = frappe.get_last_doc("Email Queue", filters={"communication": sent["name"]})
+		self.assertEqual([row.recipient for row in queued.recipients], [VENUE])
+		self.assertEqual(queued.sender, roadie_page.get_email_sender())
+
 	def test_sent_email_and_its_reply_thread_on_the_gig(self):
 		frappe.set_user(MEMBER)
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Le Petit Club residency"}).insert()
@@ -100,13 +121,12 @@ class TestEmail(IntegrationTestCase):
 				"attached_to_name": gig.name,
 			}
 		).insert()
-		sent = make(
+		sent = send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Residency dates",
 			content="<p>Our rider is attached.</p>",
 			recipients=[VENUE],
-			send_email=True,
 			attachments=[rider.name],
 		)
 
@@ -129,30 +149,28 @@ class TestEmail(IntegrationTestCase):
 	def test_member_forwards_a_received_attachment(self):
 		frappe.set_user(MEMBER)
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Le Petit Club residency"}).insert()
-		sent = make(
+		sent = send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Stage plan",
 			content="<p>Could you send your stage plan?</p>",
 			recipients=[VENUE],
-			send_email=True,
 		)
 		frappe.set_user("Administrator")
 		reply = incoming_email(f"Le Petit Club <{VENUE}>", "Re: Stage plan", f"stage-plan-{sent['name']}")
 		reply["In-Reply-To"] = f"<{frappe.db.get_value('Communication', sent['name'], 'message_id')}>"
-		# Its own content: Frappe dedupes files by hash, and make() commits, so a shared blank PDF leaks into other tests.
+		# Its own content: Frappe dedupes files by hash, and send_email() commits, so a shared blank PDF leaks into other tests.
 		reply.add_attachment(f"Stage plan {sent['name']}", filename="stage-plan.txt")
 		InboundMail(reply.as_string(), self.mailbox).process()
 
 		frappe.set_user(MEMBER)
 		original_file = get_emails("Gig", gig.name)[1].attachments[0]
-		make(
+		send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Fwd: Re: Stage plan",
 			content="<p>For the sound engineer</p>",
 			recipients=["agent@example.com"],
-			send_email=True,
 			attachments=[original_file.name],
 		)
 
@@ -173,13 +191,12 @@ class TestEmail(IntegrationTestCase):
 			}
 		).insert()
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Le Petit Club residency"}).insert()
-		sent = make(
+		sent = send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Residency dates",
 			content="<p>Hi Bob</p>",
 			recipients=[VENUE],
-			send_email=True,
 		)
 
 		frappe.set_user("Administrator")
@@ -207,17 +224,16 @@ class TestEmail(IntegrationTestCase):
 	def test_inbox_lists_one_row_per_thread_with_its_latest_email(self):
 		frappe.set_user(MEMBER)
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Acme Festival 2027"}).insert()
-		sent = make(
+		sent = send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Acme Festival 2027",
 			content="<p>Are you still booking?</p>",
 			recipients=[VENUE],
-			send_email=True,
 		)
 		frappe.set_user("Administrator")
 		sent_message_id = frappe.db.get_value("Communication", sent["name"], "message_id")
-		# Unique per run: make() commits, so a fixed Message-ID would be a duplicate the next time the suite runs.
+		# Unique per run: send_email() commits, so a fixed Message-ID would be a duplicate the next time the suite runs.
 		for message_id in (f"first-reply-{sent['name']}", f"second-reply-{sent['name']}"):
 			reply = incoming_email(f"Le Petit Club <{VENUE}>", "Re: Acme Festival 2027", message_id)
 			reply["In-Reply-To"] = f"<{sent_message_id}>"
@@ -273,22 +289,20 @@ class TestEmail(IntegrationTestCase):
 		InboundMail(enquiry.as_string(), self.mailbox).process()
 		received = frappe.get_last_doc("Communication", filters={"subject": "Spam?"})
 		frappe.set_user(MEMBER)
-		reply = make(
+		reply = send_email(
 			doctype="Communication",
 			name=received.name,
 			subject="Re: Spam?",
 			content="<p>No thanks.</p>",
 			recipients=["jane.promoter@example.com"],
-			send_email=True,
 		)
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Acme Festival 2027"}).insert()
-		gig_email = make(
+		gig_email = send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Dates",
 			content="<p>Hi</p>",
 			recipients=[VENUE],
-			send_email=True,
 		)
 
 		delete_threads([received.name])
@@ -316,14 +330,13 @@ class TestEmail(IntegrationTestCase):
 
 		frappe.set_user(MEMBER)
 		self.assertFalse(self.inbox_row(received.name).holds_filed_mail)
-		make(
+		send_email(
 			doctype="Communication",
 			name=received.name,
 			subject="Re: Autumn tour",
 			content="<p>Copying the venue.</p>",
 			recipients=["john.doe@example.com"],
 			cc=[VENUE],
-			send_email=True,
 		)
 
 		self.assertTrue(self.inbox_row(received.name).holds_filed_mail)
@@ -341,13 +354,12 @@ class TestEmail(IntegrationTestCase):
 		first = frappe.get_last_doc("Communication", filters={"subject": "Summer dates"})
 		frappe.set_user(MEMBER)
 		replies = [
-			make(
+			send_email(
 				doctype="Communication",
 				name=first.name,
 				subject="Re: Summer dates",
 				content=f"<p>{text}</p>",
 				recipients=["jane.promoter@example.com"],
-				send_email=True,
 			)["name"]
 			for text in ("July works.", "August too.")
 		]
@@ -359,13 +371,12 @@ class TestEmail(IntegrationTestCase):
 		outbox = {row.name: row for row in get_mailbox("Sent")}
 		self.assertEqual(outbox[replies[1]].thread, {"doctype": "Communication", "name": replies[0]})
 
-		follow_up = make(
+		follow_up = send_email(
 			doctype="Communication",
 			name=replies[0],
 			subject="Re: Summer dates",
 			content="<p>September is free as well.</p>",
 			recipients=["jane.promoter@example.com"],
-			send_email=True,
 		)["name"]
 		self.assertIn(follow_up, [email.name for email in get_emails("Communication", replies[0])])
 
@@ -377,13 +388,12 @@ class TestEmail(IntegrationTestCase):
 		frappe.set_user(MEMBER)
 		inbox = {email.name: email for email in get_mailbox("Received")}
 		self.assertEqual(inbox[received.name].thread, {"doctype": "Communication", "name": received.name})
-		reply = make(
+		reply = send_email(
 			doctype="Communication",
 			name=received.name,
 			subject="Re: Booking enquiry",
 			content="<p>We would love to.</p>",
 			recipients=["jane.promoter@example.com"],
-			send_email=True,
 		)
 		self.assertEqual(
 			[email.name for email in get_emails("Communication", received.name)],
@@ -401,13 +411,12 @@ class TestEmail(IntegrationTestCase):
 		make_member(NEWCOMER, "Ringo")
 
 		frappe.set_user(NEWCOMER)
-		reply = make(
+		reply = send_email(
 			doctype="Communication",
 			name=received.name,
 			subject=f"Re: {subject}",
 			content="<p>Count us in.</p>",
 			recipients=["jane.promoter@example.com"],
-			send_email=True,
 		)
 		self.assertEqual(
 			[email.name for email in get_emails("Communication", received.name)],
@@ -482,13 +491,12 @@ class TestEmail(IntegrationTestCase):
 
 		frappe.set_user(MEMBER)
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Acme summer festival"}).insert()
-		reply = make(
+		reply = send_email(
 			doctype="Communication",
 			name=received.name,
 			subject="Re: Summer booking",
 			content="<p>We would love to.</p>",
 			recipients=["jane.promoter@example.com"],
-			send_email=True,
 		)
 		link_thread(received.name, "Gig", gig.name)
 
@@ -524,7 +532,7 @@ class TestEmail(IntegrationTestCase):
 			}
 		).insert()
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Le Petit Club residency"}).insert()
-		sent = make(subject="Residency dates", content="<p>Hi Bob</p>", recipients=[VENUE], send_email=True)
+		sent = send_email(subject="Residency dates", content="<p>Hi Bob</p>", recipients=[VENUE])
 
 		frappe.set_user("Administrator")
 		InboundMail(venue_reply(frappe.get_doc("Communication", sent["name"])), self.mailbox).process()
@@ -536,13 +544,12 @@ class TestEmail(IntegrationTestCase):
 			{"doctype": "Venue", "name": venue.name},
 		)
 		link_thread(reply.name, "Gig", gig.name)
-		from_venue_page = make(
+		from_venue_page = send_email(
 			doctype="Venue",
 			name=venue.name,
 			subject="Parking",
 			content="<p>Where can the van park?</p>",
 			recipients=[VENUE],
-			send_email=True,
 		)
 
 		self.assertEqual([email.name for email in get_emails("Gig", gig.name)], [sent["name"], reply.name])
@@ -554,14 +561,13 @@ class TestEmail(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			link_thread(from_venue_page["name"], "Gig", gig.name)
 
-		load_in = make(subject="Load-in", content="<p>At 4pm?</p>", recipients=[VENUE], send_email=True)
-		make(
+		load_in = send_email(subject="Load-in", content="<p>At 4pm?</p>", recipients=[VENUE])
+		send_email(
 			doctype="Venue",
 			name=venue.name,
 			subject="Re: Load-in",
 			content="<p>Or 5pm.</p>",
 			recipients=[VENUE],
-			send_email=True,
 			in_reply_to=load_in["name"],
 		)
 		# Linking would leave the reply written from the venue's thread behind.
@@ -570,15 +576,14 @@ class TestEmail(IntegrationTestCase):
 
 	def test_new_email_from_the_inbox_needs_no_record(self):
 		frappe.set_user(MEMBER)
-		# Its own content: Frappe dedupes files by hash, and make() commits, so a shared blank PDF leaks into other tests.
+		# Its own content: Frappe dedupes files by hash, and send_email() commits, so a shared blank PDF leaks into other tests.
 		flyer = frappe.get_doc(
 			{"doctype": "File", "file_name": "flyer.txt", "content": "Spring tour flyer", "is_private": 1}
 		).insert()
-		sent = make(
+		sent = send_email(
 			subject="Booking enquiry for spring",
 			content="<p>Would the band fit your programme?</p>",
 			recipients=["jane.roe@example.com"],
-			send_email=True,
 			attachments=[flyer.name],
 		)
 
@@ -617,18 +622,13 @@ class TestEmail(IntegrationTestCase):
 			self.addCleanup(frappe.db.set_value, "Email Account", account, "default_outgoing", 1)
 		self.mailbox.db_set({"enable_outgoing": 1, "default_outgoing": 1, "add_reply_to_header": 1})
 		frappe.set_user(MEMBER)
-		sender = roadie_page.get_context().boot["email_sender"]
 
-		first = make(
-			sender=sender, subject="Booking enquiry", content="<p>Hi</p>", recipients=[VENUE], send_email=True
-		)
-		follow_up = make(
-			sender=sender,
+		first = send_email(subject="Booking enquiry", content="<p>Hi</p>", recipients=[VENUE])
+		follow_up = send_email(
 			subject="Re: Booking enquiry",
 			content="<p>Any news?</p>",
 			recipients=[VENUE],
 			in_reply_to=first["name"],
-			send_email=True,
 		)
 
 		for sent in (first, follow_up):
@@ -649,14 +649,12 @@ class TestEmail(IntegrationTestCase):
 			self.mailbox.db_set("always_use_account_name_as_sender_name", is_sent_as_account_name)
 			# Frappe caches the outgoing account per request, so the flag would not reach the From otherwise.
 			frappe.local.outgoing_email_account = {}
-			sent = make(
+			sent = send_email(
 				doctype="Gig",
 				name=gig.name,
-				sender=roadie_page.get_context().boot["email_sender"],
 				subject="Residency dates",
 				content="<p>Hi</p>",
 				recipients=[VENUE],
-				send_email=True,
 			)
 			[shown] = [email for email in get_emails("Gig", gig.name) if email.name == sent["name"]]
 			queued = frappe.get_last_doc("Email Queue", filters={"communication": sent["name"]})
@@ -686,9 +684,7 @@ class TestEmail(IntegrationTestCase):
 				"links": [{"link_doctype": "Venue", "link_name": venue.name}],
 			}
 		).insert()
-		from_roadie = make(
-			subject="Residency dates", content="<p>Hi Bob</p>", recipients=[VENUE], send_email=True
-		)
+		from_roadie = send_email(subject="Residency dates", content="<p>Hi Bob</p>", recipients=[VENUE])
 
 		frappe.set_user("Administrator")
 		roadie_message_id = frappe.db.get_value("Communication", from_roadie["name"], "message_id")
@@ -747,7 +743,7 @@ class TestEmail(IntegrationTestCase):
 		gig = frappe.get_doc({"doctype": "Gig", "title": "Acme Festival 2028"}).insert()
 
 		def upload(file_name, content=None, attached_to_field=EMAIL_DRAFT_FIELD):
-			# Unique by default: make() commits, and Frappe dedupes files by hash across runs.
+			# Unique by default: send_email() commits, and Frappe dedupes files by hash across runs.
 			return frappe.get_doc(
 				{
 					"doctype": "File",
@@ -764,13 +760,12 @@ class TestEmail(IntegrationTestCase):
 		already_on_gig = upload("stage-plan.txt", attached_to_field=None)
 		rider = f"Acme rider {frappe.generate_hash()}"
 		sent_file = upload("rider.txt", rider)
-		make(
+		send_email(
 			doctype="Gig",
 			name=gig.name,
 			subject="Rider",
 			content="<p>Our rider is attached.</p>",
 			recipients=[VENUE],
-			send_email=True,
 			attachments=[sent_file.name],
 		)
 		frappe.set_user(OTHER_MEMBER)
