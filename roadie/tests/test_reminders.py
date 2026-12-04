@@ -6,6 +6,7 @@ from frappe.utils import add_days, today
 from roadie.roadie.doctype.gig.test_gig import MEMBER, make_member
 
 GIG_REMINDER = "Gig Application Closes in 7 Days"
+EARLY_GIG_REMINDER = "Gig Application Closes in 21 Days"
 TASK_REMINDER = "Band Task Due Today"
 
 
@@ -73,6 +74,36 @@ class TestReminders(IntegrationTestCase):
 		)
 		self.assertFalse(queued_reminders("Gig", already_applied.name))
 		self.assertFalse(queued_reminders("Gig", later.name))
+
+	def test_owner_is_also_emailed_twenty_one_days_before_the_application_closes(self):
+		closing = frappe.get_doc(
+			{
+				"doctype": "Gig",
+				"title": "Acme Festival 2027",
+				"gig_owner": MEMBER,
+				"application_closes": add_days(today(), 21),
+			}
+		).insert()
+		in_a_week = frappe.get_doc(
+			{
+				"doctype": "Gig",
+				"title": "Acme Winter 2027",
+				"gig_owner": MEMBER,
+				"application_closes": add_days(today(), 7),
+			}
+		).insert()
+
+		frappe.set_user("Administrator")
+		run_daily_reminder(EARLY_GIG_REMINDER)
+
+		[queued] = queued_reminders("Gig", closing.name)
+		self.assertEqual(
+			frappe.get_all("Email Queue Recipient", {"parent": queued}, pluck="recipient"), [MEMBER]
+		)
+		self.assertIn(
+			"Acme Festival 2027 closes in 21 days", frappe.db.get_value("Email Queue", queued, "message")
+		)
+		self.assertFalse(queued_reminders("Gig", in_a_week.name))
 
 	def test_gig_reminder_is_translated_and_states_the_notification_lead_time(self):
 		lead_time = frappe.db.get_value("Notification", GIG_REMINDER, "days_in_advance")
