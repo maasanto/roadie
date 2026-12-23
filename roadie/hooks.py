@@ -31,6 +31,9 @@ role_home_page = {"Band Member": "roadie"}
 # A band has no admin: any member brings in the next one, who joins as a member and nothing more
 user_invitation = {"allowed_roles": {"Band Member": ["Band Member"], "System Manager": ["Band Member"]}}
 
+# Tests only: they look members up by email, while Dodock now gives new users a random ID, as live sites do
+email_as_user_id_in_tests = True
+
 after_install = "roadie.install.after_install"
 after_uninstall = "roadie.install.after_uninstall"
 
