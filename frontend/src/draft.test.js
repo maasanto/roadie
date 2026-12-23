@@ -7,10 +7,13 @@ const {
 	DIALOG_EDITED_CHECKS,
 	DRAFT_UPLOAD_ARGS,
 	confirmDiscardDraft,
+	hasEditedDraft,
 	isDraftUpload,
 	keepOpenForDraft,
 	pickedFile,
 	trackDraft,
+	trackRecordDraft,
+	useRecordDrafts,
 } = await import("./draft.js");
 const { forwardDraft } = await import("./email.js");
 const { createSSRApp, h, inject, ref } = await import("vue");
@@ -124,6 +127,28 @@ test("a dialog holding a kept draft stays open, and opens freely", async (t) => 
 	isOpen.value = true;
 	assert.equal(isOpen.value, true);
 	assert.equal(questions, 2);
+});
+
+test("a gig's form knows of a comment typed under it, while Close still asks about emails only", async () => {
+	let hasRecordDraft;
+	let comment = "";
+	const CommentThread = {
+		setup() {
+			trackRecordDraft(() => Boolean(comment));
+			return () => null;
+		},
+	};
+	const EntryForm = {
+		setup() {
+			hasRecordDraft = useRecordDrafts();
+			return () => h(CommentThread);
+		},
+	};
+	await renderToString(createSSRApp(EntryForm));
+	assert.equal(hasRecordDraft(), false);
+	comment = "Who brings the van?";
+	assert.equal(hasRecordDraft(), true);
+	assert.equal(hasEditedDraft(), false);
 });
 
 test("a task dialog closes without asking about the gig's unsent reply behind it", async (t) => {

@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { confirmDiscardDraft } from "./draft.js";
+import { isInstalledApp } from "./media.js";
 
 // The record open in a screen's panel or dialog lives in the address under `key`, so a row can be a link opened
 // in a new tab, a reload keeps the record open and Back closes it. A record being created has no name yet, so it
@@ -61,6 +62,15 @@ export function useOpenRecord(key, { toQuery = (name) => name, fromQuery = (valu
 
 	const open = (recordName) => router.push(routeTo(recordName));
 	return { name, isOpen, routeTo, open, create, close };
+}
+
+// For a link that opens a record in a new tab to keep the form it sits in. An installed app has no tabs, so there the
+// record would open in a browser window outside the app: it takes the form's place instead.
+export function followLinkInInstalledApp(event, router, recordRoute, hasUnsavedChanges) {
+	const isPlainClick = !(event.metaKey || event.ctrlKey || event.shiftKey);
+	if (!isInstalledApp() || !isPlainClick) return;
+	event.preventDefault();
+	if (!hasUnsavedChanges || window.confirm(__("Discard unsaved changes?"))) router.push(recordRoute);
 }
 
 function useAddressedName(route, key, fromQuery) {

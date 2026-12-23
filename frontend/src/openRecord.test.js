@@ -4,9 +4,20 @@ import { createApp, effectScope } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 globalThis.window = globalThis;
+let displayMode = "browser";
+const standaloneQuery = new EventTarget();
+window.matchMedia = (query) =>
+	Object.defineProperty(query.includes("standalone") ? standaloneQuery : {}, "matches", {
+		get: () => query.includes(displayMode),
+		configurable: true,
+	});
+function setDisplayMode(mode) {
+	displayMode = mode;
+	standaloneQuery.dispatchEvent(Object.assign(new Event("change"), { matches: mode === "standalone" }));
+}
 await import("./translation.js");
 const { trackDraft } = await import("./draft.js");
-const { useOpenRecord } = await import("./openRecord.js");
+const { followLinkInInstalledApp, useOpenRecord } = await import("./openRecord.js");
 
 // A browser's history state names the entry before the current one; memory history leaves it empty.
 const history = createMemoryHistory();
@@ -168,6 +179,49 @@ test("a close overtaken by reopening the gig still lets the next Close close", a
 	gig.close();
 	await settle();
 	assert.deepEqual(query(), { view: "list" });
+});
+
+test("a picked festival opens in the installed app's own window, asking before unsaved edits go", async (t) => {
+	let answer = false;
+	let questions = 0;
+	window.confirm = () => {
+		questions++;
+		return answer;
+	};
+	t.after(() => {
+		setDisplayMode("browser");
+		delete window.confirm;
+	});
+	await router.push("/?gig=gig-1");
+
+	const festival = { name: "Festivals", query: { entry: "Festival:acme" } };
+	const follow = async (hasUnsavedChanges, keys = {}) => {
+		const click = new Event("click", { cancelable: true });
+		followLinkInInstalledApp(Object.assign(click, keys), router, festival, hasUnsavedChanges);
+		await settle();
+		return { opensNewTab: !click.defaultPrevented, path: router.currentRoute.value.path };
+	};
+
+	assert.deepEqual(await follow(true), { opensNewTab: true, path: "/" }, "a browser has tabs");
+	setDisplayMode("fullscreen");
+	assert.deepEqual(await follow(true), { opensNewTab: true, path: "/" }, "and keeps them in full screen");
+	setDisplayMode("standalone");
+	assert.deepEqual(await follow(true, { metaKey: true }), { opensNewTab: true, path: "/" });
+	assert.equal(questions, 0);
+
+	assert.deepEqual(await follow(true), { opensNewTab: false, path: "/" }, "a refusal keeps the form");
+	assert.equal(questions, 1);
+	answer = true;
+	assert.deepEqual(await follow(true), { opensNewTab: false, path: "/festivals" });
+
+	await router.push("/?gig=gig-1");
+	questions = 0;
+	setDisplayMode("fullscreen");
+	assert.deepEqual(await follow(false), { opensNewTab: false, path: "/festivals" });
+	assert.equal(questions, 0);
+	router.back();
+	await settle();
+	assert.equal(query().gig, "gig-1", "Back returns to the gig");
 });
 
 test("a new gig opens without touching the address, and closing it leaves the address alone", async () => {
