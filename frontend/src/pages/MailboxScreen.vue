@@ -9,7 +9,7 @@ const deletedKeys = ref(new Set());
 <script setup>
 import { useRoute, useRouter } from "vue-router";
 import { Avatar, Badge, Button, ErrorMessage, FormControl, Tooltip, call, toast, useCall } from "frappe-ui";
-import EmailComposer from "../components/EmailComposer.vue";
+import SignedEmailComposer from "../components/SignedEmailComposer.vue";
 import EmailThread from "../components/EmailThread.vue";
 import EmptyState from "../components/EmptyState.vue";
 import ListSkeleton from "../components/ListSkeleton.vue";
@@ -513,7 +513,7 @@ onKey("Escape", close);
 					<h2 class="text-lg-semibold">{{ __("New email") }}</h2>
 				</header>
 				<div class="flex-1 overflow-y-auto p-5">
-					<EmailComposer @sent="onNewEmailSent" @discard="isComposing = false" />
+					<SignedEmailComposer @sent="onNewEmailSent" @discard="isComposing = false" />
 				</div>
 			</template>
 			<template v-else-if="openThread">
