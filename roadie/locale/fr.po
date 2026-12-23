@@ -1709,6 +1709,10 @@ msgstr "Échec de la suppression pour {0} sur {1} : d'autres fiches y sont encor
 msgid "Discard the unsent email?"
 msgstr "Abandonner l'e-mail non envoyé ?"
 
+#: frontend/src/openRecord.js
+msgid "Discard unsaved changes?"
+msgstr "Abandonner les modifications non enregistrées ?"
+
 #: frontend/src/components/BulkEditBar.vue frontend/src/components/EmailThread.vue frontend/src/pages/MailboxScreen.vue
 msgid "Delete"
 msgstr "Supprimer"
