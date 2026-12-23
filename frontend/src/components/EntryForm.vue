@@ -15,8 +15,10 @@ import {
 import ActivityTimeline from "./ActivityTimeline.vue";
 import FormCustomiser from "./FormCustomiser.vue";
 import { RATING_STARS, splitList, toStars } from "../directory";
+import { useRecordDrafts } from "../draft";
 import { useMeta } from "../meta";
 import { fieldsFromMeta, isStalePick, optionsFor, toStoredValue, valuesFromPick } from "../metaFields";
+import { followLinkInInstalledApp } from "../openRecord";
 import { resultRoute } from "../search";
 
 const props = defineProps({
@@ -176,11 +178,20 @@ watch(
 
 const router = useRouter();
 
+const linkedRecordRoute = (field) =>
+	field.linkTo && resultRoute({ doctype: field.linkTo, name: form[field.fieldname] });
+
 // Opened in a new tab, as leaving would lose what the form holds unsaved.
 function linkedRecordHref(field) {
-	const route = field.linkTo && resultRoute({ doctype: field.linkTo, name: form[field.fieldname] });
+	const route = linkedRecordRoute(field);
 	return route ? router.resolve(route).href : null;
 }
+
+const hasRecordDraft = useRecordDrafts();
+const hasUnsavedChanges = () => Object.keys(changedFields()).length > 0 || hasRecordDraft();
+
+const followLinkedRecord = (event, field) =>
+	followLinkInInstalledApp(event, router, linkedRecordRoute(field), hasUnsavedChanges());
 
 // The button goes with the value, so focus moves to the picker rather than falling back to the page.
 function clearPick(field, event) {
@@ -260,6 +271,7 @@ defineExpose({ form, entryName });
 								rel="noopener"
 								class="lucide-arrow-up-right size-4 shrink-0 text-ink-gray-5 hover:text-ink-gray-8"
 								:aria-label="__('Open {0}', [__(field.linkTo)])"
+								@click="followLinkedRecord($event, field)"
 							/>
 							<button
 								v-if="!field.disabled"

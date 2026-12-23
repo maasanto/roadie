@@ -26,9 +26,11 @@ function openEdition(name) {
 	isDialogOpen.value = true;
 }
 
-// An edition always belongs to the festival it is opened from, so its festival shows but cannot change.
+// An edition always belongs to the festival it is opened from, so its festival shows but cannot change, nor link to
+// the festival already open underneath.
 const controls = computed(() => ({
 	festival: {
+		linkTo: undefined,
 		type: "combobox",
 		options: [{ label: props.festivalTitle, value: props.festival }],
 		default: props.festival,

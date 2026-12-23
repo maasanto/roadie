@@ -3,6 +3,7 @@ import { computed, reactive, ref } from "vue";
 import { Button, ErrorMessage, FormControl, useCall, useList } from "frappe-ui";
 import TaskDialog from "./TaskDialog.vue";
 import TaskRow from "./TaskRow.vue";
+import { trackRecordDraft } from "../draft";
 import { TASK_FIELDS, byDueDate, isShownTask, setDone } from "../task";
 
 const props = defineProps({ gig: { type: String, required: true } });
@@ -40,6 +41,7 @@ const memberOf = (task) => members.data?.find((member) => member.name === task.a
 
 const emptyTask = () => ({ title: "", assignee: "", start_date: "", due_date: "" });
 const newTask = reactive(emptyTask());
+trackRecordDraft(() => Boolean(newTask.title));
 
 async function addTask() {
 	await tasks.insert.submit({ ...newTask, gig: props.gig });

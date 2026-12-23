@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { Avatar, Button, ErrorMessage, TextEditor, useCall } from "frappe-ui";
+import { trackRecordDraft } from "../draft";
 import { formatDateTime } from "../email";
 
 const props = defineProps({
@@ -23,6 +24,8 @@ const mentions = computed(() =>
 const draft = ref("");
 const editorKey = ref(0);
 const isDraftEmpty = computed(() => !draft.value.replace(/<[^>]*>/g, "").trim());
+const hasMedia = () => /<(img|video|iframe)\b/.test(draft.value);
+trackRecordDraft(() => !isDraftEmpty.value || hasMedia());
 
 const post = useCall({
 	url: "/api/v2/method/frappe.desk.form.utils.add_comment",
