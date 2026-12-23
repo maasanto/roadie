@@ -17,6 +17,7 @@ from roadie.api import (
 	delete_email,
 	delete_threads,
 	get_attachments,
+	get_current_signature,
 	get_emails,
 	get_mailbox,
 	get_unread_email_count,
@@ -32,6 +33,7 @@ from roadie.www import roadie as roadie_page
 MAILBOX = "band@example.com"
 VENUE = "venue@example.com"
 NEWCOMER = "ringo@example.com"
+OUTSIDER = "outsider@example.com"
 
 
 def shared_mailbox():
@@ -615,6 +617,28 @@ class TestEmail(IntegrationTestCase):
 		self.assertEqual(signature(), "<p>Acme Band</p>")
 		frappe.db.set_value("User", MEMBER, "email_signature", "<p>John, drums</p>")
 		self.assertEqual(signature(), "<p>John, drums</p>")
+
+	def test_current_signature_follows_the_account_after_the_page_booted_for_members_only(self):
+		for account in frappe.get_all("Email Account", {"default_outgoing": 1}, pluck="name"):
+			frappe.db.set_value("Email Account", account, "default_outgoing", 0)
+			self.addCleanup(frappe.db.set_value, "Email Account", account, "default_outgoing", 1)
+		self.mailbox.db_set(
+			{"enable_outgoing": 1, "default_outgoing": 1, "add_signature": 0, "signature": None}
+		)
+		self.addCleanup(self.mailbox.db_set, {"add_signature": 0, "signature": None})
+		frappe.set_user(MEMBER)
+		self.assertIsNone(roadie_page.get_context().boot["email_signature"])
+
+		self.mailbox.db_set({"add_signature": 1, "signature": "<p>Acme Band</p>"})
+		self.assertEqual(get_current_signature(), "<p>Acme Band</p>")
+
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("User", OUTSIDER):
+			frappe.get_doc(
+				{"doctype": "User", "email": OUTSIDER, "first_name": "Outsider", "send_welcome_email": 0}
+			).insert()
+		frappe.set_user(OUTSIDER)
+		self.assertRaises(frappe.PermissionError, get_current_signature)
 
 	def test_inbox_email_and_its_follow_up_take_replies_to_the_band_mailbox(self):
 		for account in frappe.get_all("Email Account", {"default_outgoing": 1}, pluck="name"):

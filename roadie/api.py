@@ -613,6 +613,15 @@ def _conversation_emails(roots):
 
 
 @frappe.whitelist()
+def get_current_signature() -> str | None:
+	"""The composer's signature as Desk holds it now: the page's own copy dates from when Roadie was opened."""
+	from roadie.www.roadie import get_email_signature
+
+	frappe.only_for(MAILBOX_ROLES)
+	return get_email_signature()
+
+
+@frappe.whitelist()
 def get_unread_email_count() -> int:
 	"""Every received email still unread, for the Inbox badge: unlike the mailbox, not capped to the latest ones."""
 	frappe.only_for(MAILBOX_ROLES)

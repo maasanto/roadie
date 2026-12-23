@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Avatar, Badge, Button, ErrorMessage, call, toast, useCall } from "frappe-ui";
 import EmailBody from "./EmailBody.vue";
-import EmailComposer from "./EmailComposer.vue";
+import SignedEmailComposer from "./SignedEmailComposer.vue";
 import { confirmDiscardDraft } from "../draft";
 import {
 	QUOTE_SELECTOR,
@@ -234,7 +234,7 @@ function onSent() {
 		</ul>
 		<p v-else-if="emails.isFinished" class="mt-3 text-p-sm text-ink-gray-5">{{ __("No emails yet.") }}</p>
 		<ErrorMessage class="mt-2" :message="emails.error" />
-		<EmailComposer
+		<SignedEmailComposer
 			v-if="draft"
 			:key="composerKey"
 			ref="composer"
